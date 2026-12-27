@@ -3,7 +3,12 @@
 // Compile: g++ -std=c++11 aco_tsp.cpp -O2 -o aco
 // Run: ./aco
 
-#include <bits/stdc++.h>
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <random>
+#include <vector>
 using namespace std;
 
 struct Point { double x, y; };
@@ -31,8 +36,26 @@ int main(){
         // If you changed nNodes, auto-fill random points
         uniform_real_distribution<double> dist(0, 10.0);
         while ((int)pts.size() < nNodes) pts.push_back({dist(rng), dist(rng)});
-    } else {
-        nNodes = (int)pts.size();
+    } else if (nNodes > 0) {
+        pts.resize(static_cast<size_t>(nNodes));
+    }
+
+    if (nNodes < 2 || nAnts < 1 || maxIter < 1 || rho <= 0 || rho >= 1) {
+        cerr << "Invalid algorithm parameters.\n";
+        return 1;
+    }
+    for (int i = 0; i < nNodes; ++i) {
+        if (!isfinite(pts[i].x) || !isfinite(pts[i].y)) {
+            cerr << "Coordinates must be finite.\n";
+            return 1;
+        }
+        for (int j = 0; j < i; ++j) {
+            double d = euclid(pts[i], pts[j]);
+            if (!isfinite(d) || d <= 1e-9) {
+                cerr << "Use finite, distinct coordinates.\n";
+                return 1;
+            }
+        }
     }
 
     // --- Distance & heuristic matrices ---
@@ -47,7 +70,7 @@ int main(){
     // --- Pheromone matrix ---
     double tau0 = 1.0; // initial pheromone
     vector<vector<double>> tau(nNodes, vector<double>(nNodes, tau0));
-    vector<int> bestTour; double bestLen = 1e18;
+    vector<int> bestTour; double bestLen = numeric_limits<double>::infinity();
 
     // Helper: compute tour length
     auto tour_length = [&](const vector<int> &tour){
@@ -79,7 +102,7 @@ int main(){
                 }
                 // roulette wheel
                 uniform_real_distribution<double> ud(0.0, 1.0);
-                if (sum <= 0){
+                if (!isfinite(sum) || sum <= 0){
                     // fallback: pick random unvisited
                     vector<int> freev;
                     for (int j=0;j<nNodes;j++) if (!visited[j]) freev.push_back(j);
@@ -115,12 +138,18 @@ int main(){
         // Pheromone deposit by ants
         for (int k=0;k<nAnts;k++){
             double deposit = Q / antsLen[k];
+            if (!isfinite(deposit)) continue;
             const auto &tour = antsTours[k];
             for (int i=0;i<nNodes;i++){
                 int a = tour[i], b = tour[(i+1)%nNodes];
                 tau[a][b] += deposit;
                 tau[b][a] += deposit;
             }
+        }
+
+        if (bestTour.empty() || !isfinite(bestLen) || bestLen <= 0) {
+            cerr << "No valid tour found.\n";
+            return 1;
         }
 
         // Optionally: keep pheromone on best-so-far extra
