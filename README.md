@@ -30,4 +30,13 @@ Open `ACO.html` in a modern browser. Click to add two or more distinct points, t
 
 ## Verification and limitations
 
-The C++ source compiled and ran successfully with GCC; the default seeded run reported a best tour length of about 33.3477. This is an experimental result, not proof of a globally optimal route. The browser implementation was reviewed statically; interactive browser testing remains outstanding. The model uses straight-line distances and does not account for road networks, travel times, vehicle capacities or traffic.
+The C++ program uses standard headers, validates parameters and distinct finite coordinates, and rejects invalid results. The browser demo avoids duplicate points, prevents overlapping runs, clears old routes when new points are added, and cancels an active run safely when Reset is pressed. It also reports the best distance and iteration progress.
+
+Run reproducible tests (Python 3 and G++ for the CLI; Node.js 18+ for the simulated browser event loop):
+
+```bash
+python tests/test_cli.py -v
+node --test tests/test_ui.js
+```
+
+The C++ test checks that a finite closed tour visits every sample city exactly once and independently verifies its length. JavaScript tests use a simulated canvas and event loop to check duplicate points, route recalculation and asynchronous cancellation; actual browser rendering is not independently verified by those tests. The result is heuristic, not proof of a globally optimal route. The model uses straight-line distances and does not account for road networks, travel times, vehicle capacities or traffic.

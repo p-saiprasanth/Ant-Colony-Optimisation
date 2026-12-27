@@ -21,6 +21,8 @@
       background-color: white;
       margin-top: 10px;
       cursor: crosshair;
+      max-width: calc(100% - 20px);
+      height: auto;
     }
     .controls {
       margin-top: 10px;
@@ -34,6 +36,7 @@
       border-radius: 6px;
       cursor: pointer;
     }
+    button:disabled { opacity: .5; cursor: not-allowed; }
     button:hover {
       background-color: #4338ca;
     }
@@ -47,6 +50,7 @@
     <button id="run">▶ Run</button>
     <button id="reset">🔄 Reset</button>
   </div>
+  <p id="status" role="status">Add at least two distinct points to begin.</p>
 
   <script>
     const canvas = document.getElementById("canvas");
@@ -57,17 +61,36 @@
     let bestPath = [];
     let bestDistance = Infinity;
     let running = false;
+    let generation = 0;
+    const runButton = document.getElementById("run");
+    const status = document.getElementById("status");
 
     canvas.addEventListener("click", (e) => {
       if (running) return;
       const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      const x = (e.clientX - rect.left) * canvas.width / rect.width;
+      const y = (e.clientY - rect.top) * canvas.height / rect.height;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (points.length >= 60) {
+        status.textContent = "Demo limit: 60 points.";
+        return;
+      }
+      if (points.some(p => distance(p, { x, y }) < 1)) {
+        status.textContent = "Choose a distinct point.";
+        return;
+      }
       points.push({ x, y });
+      pheromone = [];
+      bestPath = [];
+      bestDistance = Infinity;
+      status.textContent = points.length + " points selected.";
       draw();
     });
 
     document.getElementById("reset").onclick = () => {
+      generation++;
+      runButton.disabled = false;
+      status.textContent = "Add at least two distinct points to begin.";
       points = [];
       pheromone = [];
       bestPath = [];
@@ -76,23 +99,32 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
 
-    document.getElementById("run").onclick = async () => {
+    runButton.onclick = async () => {
+      if (running) return;
       if (points.length < 2) {
         alert("Add at least two points!");
         return;
       }
       running = true;
+      runButton.disabled = true;
+      const run = ++generation;
+      bestPath = [];
+      bestDistance = Infinity;
       initPheromone();
       for (let i = 0; i < 100; i++) {
+        if (run !== generation) return;
         const antPaths = [];
         for (let a = 0; a < 20; a++) {
           antPaths.push(generateAntPath());
         }
         updatePheromone(antPaths);
         draw();
+        status.textContent = "Iteration " + (i + 1) + "/100 · Best distance: " + bestDistance.toFixed(2);
         await sleep(100);
       }
+      if (run !== generation) return;
       running = false;
+      runButton.disabled = false;
     };
 
     function initPheromone() {
@@ -144,12 +176,16 @@
           sum += val;
         }
       }
+      const remaining = points.map((_, i) => i).filter(i => !visited.has(i));
+      if (!Number.isFinite(sum) || sum <= 0) {
+        return remaining[Math.floor(Math.random() * remaining.length)];
+      }
       let r = Math.random() * sum;
       for (let j = 0; j < probabilities.length; j++) {
         if (r < probabilities[j]) return j;
         r -= probabilities[j];
       }
-      return probabilities.length - 1;
+      return remaining[remaining.length - 1];
     }
 
     function totalDistance(path) {
@@ -170,10 +206,11 @@
       }
 
       for (const ant of antPaths) {
+        if (!Number.isFinite(ant.dist) || ant.dist <= 0) continue;
         const deposit = 100 / ant.dist;
-        for (let i = 0; i < ant.path.length - 1; i++) {
+        for (let i = 0; i < ant.path.length; i++) {
           const a = ant.path[i];
-          const b = ant.path[i + 1];
+          const b = ant.path[(i + 1) % ant.path.length];
           pheromone[a][b] += deposit;
           pheromone[b][a] += deposit;
         }
